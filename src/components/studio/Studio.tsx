@@ -70,7 +70,7 @@ export function Studio(p: StudioProps) {
   }
 
   return (
-    <div className="min-h-svh bg-white lg:flex lg:h-svh lg:flex-col lg:overflow-hidden print:block print:h-auto print:overflow-visible">
+    <div className="min-h-svh bg-white lg:flex lg:h-svh lg:flex-col lg:overflow-clip print:block print:h-auto print:overflow-visible">
       <TopBar sheet={p.sheet} storageOk={p.storageOk} onHome={p.onHome} onHelp={p.onHelp} onShare={p.onShare} onPrint={print} />
 
       <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[42fr_58fr] print:block">
@@ -78,7 +78,7 @@ export function Studio(p: StudioProps) {
           id="edit-pane"
           role="tabpanel"
           aria-label="Edit details"
-          className={cx(mode === 'edit' ? 'block' : 'hidden', 'px-3 pt-4 pb-40 sm:px-5 lg:block lg:overflow-y-auto lg:border-r lg:border-black lg:pb-24 print:hidden')}
+          className={cx(mode === 'edit' ? 'block' : 'hidden', 'px-3 pt-4 pb-40 sm:px-5 lg:relative lg:block lg:overflow-y-auto lg:border-r lg:border-black lg:pb-24 print:hidden')}
         >
           <div className="mx-auto max-w-2xl">
             <EditorPane
@@ -113,7 +113,7 @@ export function Studio(p: StudioProps) {
 
         {/* the desk: the printable sheet, live */}
         <div
-          className="hidden bg-[#F3F4F6] px-6 py-8 lg:block lg:overflow-y-auto xl:px-12 print:block print:bg-white print:p-0"
+          className="hidden bg-[#F3F4F6] px-6 py-8 lg:relative lg:block lg:overflow-y-auto xl:px-12 print:block print:bg-white print:p-0"
         >
           <PaperSheet sheet={p.sheet} active={active} onEdit={editSection} onLoadSample={loadSample} />
         </div>

@@ -28,11 +28,18 @@ const CLAPPY_TOP = SIZE * CLAPPY_S * 0.9 // how far his head reaches above the b
  * sheet keeps its full size. The current field must sit in the clear area above the card.
  */
 function clearZone(cloud: HTMLElement | null, pane: HTMLElement | null) {
-  const top = (pane ? pane.getBoundingClientRect().top : document.querySelector('header')?.getBoundingClientRect().bottom ?? 0) + 12
+  // desktop: Clappy stands beside the form, so the whole form column is clear
+  if (pane) {
+    const r = pane.getBoundingClientRect()
+    return { top: r.top + 12, bottom: r.bottom - 12 }
+  }
+  const top = (document.querySelector('header')?.getBoundingClientRect().bottom ?? 0) + 12
   const clappyTop = window.innerHeight - GAP - CLAPPY_TOP
   const bottom = Math.min(cloud?.getBoundingClientRect().top ?? clappyTop, clappyTop) - 12
   return { top, bottom }
 }
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
 function useIsDesktop() {
   const q = '(min-width: 1024px)'
@@ -52,8 +59,10 @@ interface Layout {
   y: number
   s: number
   bubble: { left: number; top: number; width: number } | null
-  /** guiding: where Clappy's speech cloud sits (left edge, max width, distance from the bottom) */
-  dock?: { left: number; width: number; bottom: number }
+  /** Clappy faces left (desktop: he points back at the field in the form column) */
+  flip?: boolean
+  /** guiding: where Clappy's speech cloud sits. Phones: docked at the bottom; desktop: beside the field */
+  dock?: { left: number; width: number; bottom?: number; top?: number }
 }
 
 /**
@@ -91,20 +100,33 @@ export function GuideLayer({ phase, step, sheet, onAnswer, onStep, onClose }: Gu
       setLayout({ x: vw / 2 - w / 2, y: top + 8, s, bubble: { left: (vw - width) / 2, top, width } })
       return
     }
-    // guiding: a small Clappy in the bottom-left corner of the form column (desktop) or screen
-    // (phones) with a little speech cloud beside his head. The sheet keeps its full size.
-    const pane = desktop ? document.getElementById('edit-pane') : null
-    const pr = pane?.getBoundingClientRect()
     const w = SIZE * CLAPPY_S
-    const left = pr ? pr.left + 4 : -6
-    const right = pr && pane ? pr.left + pane.clientWidth : vw
+    const pane = desktop ? document.getElementById('edit-pane') : null
+    if (pane) {
+      // desktop: Clappy stands just right of the form column, level with the field he's talking
+      // about, and points back at it. His speech cloud sits on his other side, over the desk.
+      const pr = pane.getBoundingClientRect()
+      const el = target()
+      const fr = el?.getBoundingClientRect()
+      const cy = fr ? fr.top + Math.min(fr.height, 110) / 2 : pr.top + pr.height * 0.4
+      const x = pr.right + 2
+      const cloudLeft = x + w * 0.86
+      const width = Math.min(340, vw - cloudLeft - 24)
+      const top = clamp(cy - bubbleH / 2, pr.top + 12, vh - bubbleH - 16)
+      const y = clamp(cy - w * 0.42, pr.top + 4, vh - w - 8)
+      document.documentElement.style.setProperty('--guide-pad', `${Math.round(pr.height * 0.45)}px`)
+      setLayout({ x, y, s: CLAPPY_S, flip: true, bubble: null, dock: { left: cloudLeft, width, top } })
+      return
+    }
+    // phones: a small Clappy in the bottom-left corner with his speech cloud beside his head
+    const left = -6
     const cloudLeft = left + w * 0.74
     const cloudBottom = GAP + w * 0.38
-    const width = Math.min(320, right - cloudLeft - 12)
+    const width = Math.min(340, vw - cloudLeft - 10)
     const used = Math.max(CLAPPY_TOP, cloudBottom - GAP + bubbleH)
     document.documentElement.style.setProperty('--guide-pad', `${used + GAP + 20}px`)
     setLayout({ x: left, y: vh - GAP - w, s: CLAPPY_S, bubble: null, dock: { left: cloudLeft, width, bottom: cloudBottom } })
-  }, [phase, desktop])
+  }, [phase, desktop, target])
 
   useEffect(() => () => {
     document.documentElement.style.removeProperty('--guide-pad')
@@ -227,8 +249,11 @@ export function GuideLayer({ phase, step, sheet, onAnswer, onStep, onClose }: Gu
 
   if (phase === 'hidden') return null
 
+  const s = phase === 'bye' ? 0.01 : layout.s
+  const flip = phase === 'guiding' && layout.flip
   const charStyle = {
-    transform: `translate3d(${layout.x}px, ${layout.y}px, 0) scale(${phase === 'bye' ? 0.01 : layout.s})`,
+    // facing left: mirror him in place, so his raised arm points back at the form
+    transform: `translate3d(${layout.x + (flip ? SIZE * s : 0)}px, ${layout.y}px, 0) scale(${flip ? -s : s}, ${s})`,
     opacity: phase === 'bye' ? 0 : 1,
   }
 
@@ -245,7 +270,10 @@ export function GuideLayer({ phase, step, sheet, onAnswer, onStep, onClose }: Gu
 
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 left-0 z-[55] origin-top-left transition-[transform,opacity] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] print:hidden"
+        className={cx(
+          'pointer-events-none fixed top-0 left-0 z-[55] origin-top-left transition-[transform,opacity] ease-[cubic-bezier(0.22,1,0.36,1)] print:hidden',
+          desktop && phase === 'guiding' ? 'duration-300' : 'duration-700',
+        )}
         style={{ width: SIZE, height: SIZE, ...charStyle }}
       >
         <GuideCanvas size={SIZE} mood={mood} revealed={phase === 'guiding'} />
@@ -294,73 +322,95 @@ export function GuideLayer({ phase, step, sheet, onAnswer, onStep, onClose }: Gu
         <aside
           ref={bubbleRef}
           aria-label="Clappy’s guide"
-          className="fixed z-50 print:hidden"
-          style={{ left: layout.dock.left, bottom: `calc(${layout.dock.bottom}px + env(safe-area-inset-bottom))`, maxWidth: layout.dock.width }}
+          className={cx('fixed z-50 print:hidden', desktop && 'transition-[top] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]')}
+          style={{
+            left: layout.dock.left,
+            width: layout.dock.width,
+            ...(layout.dock.top !== undefined
+              ? { top: layout.dock.top }
+              : { bottom: `calc(${layout.dock.bottom}px + env(safe-area-inset-bottom))` }),
+          }}
         >
-          {/* a little speech cloud; it pops out of Clappy's head on every step */}
+          {/* a speech cloud; it pops out of Clappy on every step */}
           <div
             key={step}
-            className="cloud-pop relative rounded-[22px] border-[1.5px] border-black bg-white py-2 pr-1.5 pl-3.5 shadow-[0_12px_30px_-14px_rgba(0,0,0,0.5)]"
+            className={cx(
+              'cloud-pop relative rounded-[20px] border-[1.5px] border-black bg-white px-4 pt-3 pb-3 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.55)]',
+              desktop && 'cloud-pop-side',
+            )}
           >
-            <span aria-hidden="true" className="absolute bottom-3 -left-[8px] size-3.5 rotate-45 border-b-[1.5px] border-l-[1.5px] border-black bg-white" />
-            <span aria-hidden="true" className="absolute -bottom-1 -left-4 size-2 rounded-full border-[1.5px] border-black bg-white" />
+            {/* the tail points at Clappy: left-middle beside him (desktop), bottom-left at his head (phones) */}
+            <span
+              aria-hidden="true"
+              className={cx(
+                'absolute size-3.5 rotate-45 border-b-[1.5px] border-l-[1.5px] border-black bg-white',
+                desktop ? 'top-1/2 -left-[8.5px] -translate-y-1/2' : 'bottom-4 -left-[8.5px]',
+              )}
+            />
 
-            <div className="flex items-start gap-1">
-              <div aria-live="polite" className="min-w-0 flex-1 pt-1">
-                <p lang="ml" className="text-[14.5px] leading-snug font-semibold">
-                  {current.ml}
-                </p>
-                <p className="mt-0.5 text-[11.5px] leading-snug text-black/55">{current.en}</p>
-              </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[11.5px] font-bold tracking-wide text-black/55 uppercase tabular-nums">
+                Step {step + 1}/{GUIDE_STEPS.length}
+              </span>
+              <span aria-hidden="true" className="h-1 flex-1 overflow-hidden rounded-full bg-black/10">
+                <span
+                  className="block h-full rounded-full bg-black transition-[width] duration-500"
+                  style={{ width: `${((step + 1) / GUIDE_STEPS.length) * 100}%` }}
+                />
+              </span>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close the guide"
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-black/60 hover:bg-black/[0.06] hover:text-black"
+                className="-my-1.5 -mr-2 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-black/55 hover:bg-black/[0.06] hover:text-black"
               >
                 <CloseIcon size={15} />
               </button>
             </div>
 
-            <div className="mt-1 flex items-center gap-1.5 pr-0.5">
-              <span className="text-[11px] font-bold text-black/60 tabular-nums">
-                <span className="sr-only">Step </span>
-                {step + 1}/{GUIDE_STEPS.length}
-              </span>
-              {current.required && !stepDone && (
-                <span className="rounded-full border border-black px-1.5 text-[9.5px] leading-4 font-bold uppercase">Required</span>
-              )}
-              {(current.id === 'intro' || current.id === 'done') && (
-                <span className="text-[11px] font-semibold tabular-nums">
+            <div aria-live="polite" className="mt-1.5">
+              <p lang="ml" className="text-[16px] leading-snug font-bold">
+                {current.ml}
+              </p>
+              <p className="mt-1 text-[13px] leading-snug text-black/60">{current.en}</p>
+            </div>
+
+            <div className="mt-3 flex min-h-10 items-center gap-2">
+              {current.done && stepDone ? (
+                <span className="pop-in inline-flex items-center gap-1 rounded-full bg-black px-2.5 text-[11.5px] leading-6 font-bold text-white">
+                  <CheckIcon size={12} />
+                  Done
+                </span>
+              ) : current.required ? (
+                <span className="rounded-full border border-black px-2 text-[10.5px] leading-5 font-bold uppercase">Required</span>
+              ) : current.id === 'intro' || current.id === 'done' ? (
+                <span className="text-[12px] font-semibold tabular-nums">
                   {REQUIRED.filter((r) => r.done(sheet)).length}/{REQUIRED.length} ready
                 </span>
+              ) : (
+                <span className="text-[11.5px] font-semibold text-black/50">Optional</span>
               )}
-              {current.done && stepDone && (
-                <span className="pop-in inline-flex items-center gap-1 rounded-full bg-black px-2 text-[10.5px] leading-5 font-bold text-white">
-                  <CheckIcon size={11} /> <span lang="ml">സൂപ്പർ!</span> Done
-                </span>
-              )}
-              <span className="ml-auto flex items-center gap-1">
+              <span className="ml-auto flex items-center gap-1.5">
                 {step > 0 && (
                   <button
                     type="button"
                     onClick={() => onStep(step - 1)}
-                    aria-label="Back"
-                    className="inline-flex size-10 items-center justify-center rounded-full hover:bg-black/[0.06] active:scale-[0.94]"
+                    className="inline-flex h-10 items-center gap-1 rounded-full px-3 text-[13.5px] font-semibold hover:bg-black/[0.06] active:scale-[0.96]"
                   >
-                    <ArrowIcon size={16} className="rotate-180" />
+                    <ArrowIcon size={14} className="rotate-180" />
+                    Back
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => (isLast ? onClose() : onStep(step + 1))}
-                  aria-label={isLast ? 'Finish' : 'Next'}
                   className={cx(
-                    'inline-flex size-10 items-center justify-center rounded-full bg-black text-white transition-transform hover:scale-105 active:scale-[0.94]',
-                    stepDone && 'ring-2 ring-black ring-offset-2',
+                    'inline-flex h-10 items-center gap-1.5 rounded-full bg-black px-4 text-[13.5px] font-bold text-white transition-transform hover:-translate-y-0.5 active:scale-[0.96]',
+                    stepDone && !isLast && 'guide-next-ready',
                   )}
                 >
-                  {isLast ? <CheckIcon size={16} /> : <ArrowIcon size={16} />}
+                  {isLast ? 'Finish' : 'Next'}
+                  {isLast ? <CheckIcon size={14} /> : <ArrowIcon size={14} />}
                 </button>
               </span>
             </div>
