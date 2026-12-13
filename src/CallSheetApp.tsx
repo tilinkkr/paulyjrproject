@@ -69,8 +69,12 @@ export default function CallSheetApp() {
     },
     [go, dismissGuide],
   )
+  // "See a sample sheet" shows the finished sheet; everything else opens on Edit Details
+  const [openOnSheet, setOpenOnSheet] = useState(false)
   const homeSecondary = () => {
-    if (isSheetEmpty(sheet)) dispatch({ type: 'load', sheet: sampleShoot() })
+    const sample = isSheetEmpty(sheet)
+    if (sample) dispatch({ type: 'load', sheet: sampleShoot() })
+    setOpenOnSheet(sample)
     go('studio')
   }
 
@@ -118,7 +122,7 @@ export default function CallSheetApp() {
           sheet={sheet}
           dispatch={dispatch}
           storageOk={!storage.error}
-          initialMode={sharedSheet ? 'view' : 'edit'}
+          initialMode={sharedSheet || openOnSheet ? 'view' : 'edit'}
           guideCard={guideCard}
           guiding={guide === 'guiding'}
           recent={recent}

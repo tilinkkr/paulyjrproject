@@ -1,5 +1,7 @@
 # Tiny Call Sheet
 
+**Live:** https://call-sheet-murex.vercel.app
+
 A small, no-login call sheet for a single shoot day, made for Malayalam film sets. It answers the three questions people ask on set: **what time**, **where**, and **what's being shot**.
 
 - **Home section:** one cinematic black-to-white screen with a single *Make a call sheet* button and five 3D clapperboard mascots ("Clappy") idling below. They drift slowly, blink, glance around, tap a foot, and sometimes clap or wave. Hover makes one wave and a click makes it clap. They pause off-screen and stand still with reduced motion.

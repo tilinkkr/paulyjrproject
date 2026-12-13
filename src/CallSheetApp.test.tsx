@@ -92,6 +92,8 @@ describe('Home section and Clappy the guide', () => {
     render(<CallSheetApp />)
     await user.click(screen.getByRole('button', { name: /see a sample sheet/i }))
     expect(previewRows('preview-scene')).toHaveLength(5)
+    // "see" means the finished sheet, not the form
+    expect(modeTab(/view sheet/i)).toHaveAttribute('aria-selected', 'true')
   })
 })
 
